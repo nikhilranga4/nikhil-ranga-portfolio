@@ -21,52 +21,6 @@ function canvasTexture(width: number, height: number, draw: (ctx: CanvasRenderin
   return texture;
 }
 
-/** Blotchy cast concrete with faint form-tie holes and panel seams. */
-export function concreteTexture() {
-  const rand = rng(7);
-  const texture = canvasTexture(512, 512, (ctx) => {
-    ctx.fillStyle = "#56676a";
-    ctx.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 1400; i++) {
-      const x = rand() * 512;
-      const y = rand() * 512;
-      const r = 2 + rand() * 26;
-      const light = rand() > 0.5;
-      ctx.fillStyle = light ? `rgba(170,200,200,${rand() * 0.06})` : `rgba(0,0,0,${rand() * 0.1})`;
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    // Seams
-    ctx.strokeStyle = "rgba(0,0,0,0.35)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, 256);
-    ctx.lineTo(512, 256);
-    ctx.moveTo(256, 0);
-    ctx.lineTo(256, 512);
-    ctx.stroke();
-    // Form-tie holes
-    ctx.fillStyle = "rgba(0,0,0,0.5)";
-    for (const [x, y] of [
-      [64, 64],
-      [192, 64],
-      [320, 64],
-      [448, 64],
-      [64, 320],
-      [192, 320],
-      [320, 320],
-      [448, 320],
-    ]) {
-      ctx.beginPath();
-      ctx.arc(x, y, 4, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  });
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  return texture;
-}
-
 /** Rainy night skyline seen through the room's window (emissive). */
 export function cityTexture() {
   const rand = rng(21);
@@ -193,46 +147,6 @@ export function codeTexture(seed: number) {
       }
     }
   });
-}
-
-/** Grain for the desk top. */
-export function woodTexture() {
-  const rand = rng(31);
-  return canvasTexture(1024, 256, (ctx) => {
-    ctx.fillStyle = "#8a6446";
-    ctx.fillRect(0, 0, 1024, 256);
-    for (let i = 0; i < 900; i++) {
-      const y = rand() * 256;
-      ctx.strokeStyle = rand() > 0.5 ? `rgba(40,22,10,${rand() * 0.35})` : `rgba(215,170,120,${rand() * 0.18})`;
-      ctx.lineWidth = 0.5 + rand() * 2;
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.bezierCurveTo(340, y + rand() * 14 - 7, 680, y + rand() * 14 - 7, 1024, y + rand() * 8 - 4);
-      ctx.stroke();
-    }
-  });
-}
-
-/** Fine speckle: plaster on the walls, weave on the chair (used as a bump map). */
-export function grainTexture(repeatX: number, repeatY: number) {
-  const rand = rng(53);
-  const texture = canvasTexture(
-    128,
-    128,
-    (ctx) => {
-      for (let y = 0; y < 128; y += 2) {
-        for (let x = 0; x < 128; x += 2) {
-          const v = 90 + rand() * 120;
-          ctx.fillStyle = `rgb(${v},${v},${v})`;
-          ctx.fillRect(x, y, 2, 2);
-        }
-      }
-    },
-    false
-  );
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(repeatX, repeatY);
-  return texture;
 }
 
 /** Soft radial blob, used for glows and contact shadows. */

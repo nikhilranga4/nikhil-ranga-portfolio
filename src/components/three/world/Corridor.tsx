@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, type MutableRefObject } from "react";
 import { useFrame } from "@react-three/fiber";
+import { useTexture } from "@react-three/drei";
 import { RBox as RoundedBox } from "./geometry";
 import * as THREE from "three";
 import { INTRO, SCROLL, easeInOut, flicker, span, type WorldState } from "./timeline";
-import { concreteTexture, radialTexture } from "./textures";
+import { radialTexture } from "./textures";
 
 /** The doorway: opening size, and where the wall sits (its front face is z = 0). */
 export const DOOR = { w: 1.3, h: 2.45, wall: 0.3 };
@@ -94,19 +95,18 @@ export function Corridor({ world, neonA, neonB }: CorridorProps) {
   const geo = useGeometries();
   useEffect(() => () => Object.values(geo).forEach((g) => g.dispose()), [geo]);
 
-  const concrete = useMemo(() => {
-    const map = concreteTexture();
-    map.repeat.set(3, 2.4);
-    return map;
-  }, []);
+  // Photographed concrete (Poly Haven, CC0)
+  const concrete = useTexture(["diff", "nor", "rough"].map((map) => `/textures/room/concrete_wall_008-${map}.jpg`));
+  useMemo(() => {
+    concrete.forEach((t) => {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(2, 2);
+      t.anisotropy = 8;
+    });
+    concrete[0].colorSpace = THREE.SRGBColorSpace;
+  }, [concrete]);
   const glow = useMemo(() => radialTexture("rgba(255,255,255,0.9)", "rgba(255,255,255,0)"), []);
-  useEffect(
-    () => () => {
-      concrete.dispose();
-      glow.dispose();
-    },
-    [concrete, glow]
-  );
+  useEffect(() => () => glow.dispose(), [glow]);
 
   // Neon: dark glass until powered, then a hot core (tinted toward white) with an additive halo
   const neon = useMemo(() => {
@@ -176,7 +176,8 @@ export function Corridor({ world, neonA, neonB }: CorridorProps) {
     if (wash.current) wash.current.intensity = 4 + sign * 30;
   });
 
-  const wallMat = <meshLambertMaterial map={concrete} color="#a9bdbd" />;
+  const surface = { map: concrete[0], normalMap: concrete[1], roughnessMap: concrete[2] };
+  const wallMat = <meshStandardMaterial {...surface} color="#8fa6a6" />;
   const sideW = 8 - (DOOR.w / 2 + 0.12);
   const sideX = DOOR.w / 2 + 0.12 + sideW / 2;
 
@@ -197,7 +198,7 @@ export function Corridor({ world, neonA, neonB }: CorridorProps) {
       {[-1, 1].map((s) => (
         <mesh key={s} position={[s * 2.75, 3, 0.2]}>
           <boxGeometry args={[0.9, 6, 0.4]} />
-          <meshLambertMaterial map={concrete} color="#566a6a" />
+          <meshStandardMaterial {...surface} color="#4a5c5c" />
         </mesh>
       ))}
 

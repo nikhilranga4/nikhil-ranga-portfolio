@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo } from "react";
 import { RBox as RoundedBox } from "./geometry";
 import * as THREE from "three";
 import { useThree } from "@react-three/fiber";
+import { useGLTF, useTexture } from "@react-three/drei";
 import { DOOR } from "./Corridor";
 import { bake, reflections, type Box, type Emitter, type Surface } from "./bake";
-import { codeTexture, grainTexture, radialTexture, woodTexture } from "./textures";
+import { codeTexture, radialTexture } from "./textures";
 
 /** Interior bounds: the room runs from the back of the corridor wall to the window wall. */
 export const ROOM = { halfW: 3.4, back: -8, height: 3.2 };
@@ -14,109 +15,55 @@ const FRONT = -DOOR.wall;
 const LENGTH = FRONT - ROOM.back;
 const MID_Z = (FRONT + ROOM.back) / 2;
 
-/** Small deterministic random for prop placement. */
-function rng(seed: number) {
-  let s = seed;
-  return () => {
-    s = (s * 16807) % 2147483647;
-    return (s - 1) / 2147483646;
-  };
+// Models and surfaces: Poly Haven (CC0), textures shrunk for the web
+const MODELS = {
+  chair: "modern_arm_chair_01",
+  desk: "metal_office_desk",
+  lamp: "desk_lamp_arm_01",
+  plant: "potted_plant_02",
+  pot: "potted_plant_04",
+  books: "book_encyclopedia_set_01",
+} as const;
+const url = (name: string) => `/models/room/${name}/${name}.gltf`;
+const surface = (name: string) => [`/textures/room/${name}-diff.jpg`, `/textures/room/${name}-nor.jpg`, `/textures/room/${name}-rough.jpg`];
+Object.values(MODELS).forEach((name) => useGLTF.preload(url(name)));
+
+interface PropProps {
+  model: THREE.Object3D;
+  position: [number, number, number];
+  rotation?: number;
+  scale?: number | [number, number, number];
 }
 
-const LEAF = new THREE.SphereGeometry(0.5, 10, 8);
-const dummy = new THREE.Object3D();
-
-/** A potted plant: every leaf is one instance of a squashed sphere (a single draw call). */
-function Plant({ position, scale = 1, color = "#1f4a3a" }: { position: [number, number, number]; scale?: number; color?: string }) {
-  const leaves = useRef<THREE.InstancedMesh>(null);
-  const count = 8;
-  useLayoutEffect(() => {
-    const rand = rng(Math.round(position[0] * 100 + position[2] * 10 + 99));
-    for (let i = 0; i < count; i++) {
-      const a = (i / count) * Math.PI * 2 + rand() * 0.5;
-      const tilt = 0.5 + rand() * 0.6;
-      const len = 0.22 + rand() * 0.16;
-      dummy.position.set(Math.sin(a) * 0.05, 0.18 + len * 0.45, Math.cos(a) * 0.05);
-      dummy.rotation.set(Math.cos(a) * tilt, 0, -Math.sin(a) * tilt);
-      dummy.scale.set(0.5 * len, len, 0.16 * len);
-      dummy.updateMatrix();
-      leaves.current?.setMatrixAt(i, dummy.matrix);
-    }
-    if (leaves.current) leaves.current.instanceMatrix.needsUpdate = true;
-  }, [position]);
-  return (
-    <group position={position} scale={scale}>
-      <mesh position={[0, 0.09, 0]}>
-        <cylinderGeometry args={[0.1, 0.08, 0.18, 16]} />
-        <meshLambertMaterial color="#2b3236" />
-      </mesh>
-      <instancedMesh ref={leaves} args={[LEAF, undefined, count]}>
-        <meshLambertMaterial color={color} />
-      </instancedMesh>
-    </group>
-  );
+/** One placed copy of a model (geometry and materials are shared). */
+function Prop({ model, position, rotation = 0, scale = 1 }: PropProps) {
+  const copy = useMemo(() => model.clone(true), [model]);
+  return <primitive object={copy} position={position} rotation={[0, rotation, 0]} scale={scale} />;
 }
 
-const BOOK = new THREE.BoxGeometry(1, 1, 1);
-
-function Shelves({ side, ledColor }: { side: 1 | -1; ledColor: THREE.Material }) {
-  const books = useMemo(() => {
-    const rand = rng(side > 0 ? 11 : 23);
-    const out: { y: number; z: number; w: number; h: number; c: string }[] = [];
-    for (const y of [0.92, 1.52, 2.12]) {
-      let z = -1.6;
-      while (z > -5.3) {
-        if (rand() < 0.3) {
-          z -= 0.35 + rand() * 0.4;
-          continue;
-        }
-        const count = 2 + Math.floor(rand() * 5);
-        for (let i = 0; i < count; i++) {
-          const w = 0.04 + rand() * 0.04;
-          const h = 0.2 + rand() * 0.12;
-          out.push({ y, z: z - w / 2, w, h, c: ["#2a3438", "#3a2f2a", "#1e2b2f", "#40484a", "#5a3a30"][Math.floor(rand() * 5)] });
-          z -= w + 0.005;
-        }
-        z -= 0.15 + rand() * 0.3;
-      }
-    }
-    return out;
-  }, [side]);
+function Shelves({ side, ledColor, books, pot }: { side: 1 | -1; ledColor: THREE.Material; books: THREE.Object3D; pot: THREE.Object3D }) {
   const x = side * (ROOM.halfW - 0.2);
-  const instanced = useRef<THREE.InstancedMesh>(null);
-  useLayoutEffect(() => {
-    const mesh = instanced.current;
-    if (!mesh) return;
-    const color = new THREE.Color();
-    books.forEach((b, i) => {
-      dummy.position.set(x + side * 0.02, b.y + 0.018 + b.h / 2, b.z);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(0.24, b.h, b.w);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(i, dummy.matrix);
-      mesh.setColorAt(i, color.set(b.c));
-    });
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  }, [books, x, side]);
+  // [shelf height, position along the wall]; the right side is barely in view
+  const sets = side < 0 ? [[0.92, -2.4], [0.92, -4.4], [1.52, -3.3], [2.12, -2.2], [2.12, -4.6]] : [[0.92, -3], [1.52, -4.2]];
   return (
     <group>
       {[0.9, 1.5, 2.1].map((y) => (
         <group key={y}>
           <mesh position={[x, y, -3.55]}>
             <boxGeometry args={[0.36, 0.035, 3.9]} />
-            <meshLambertMaterial color="#1b2224" />
+            <meshStandardMaterial color="#1b2224" roughness={0.6} />
           </mesh>
           <mesh material={ledColor} position={[x - side * 0.16, y - 0.025, -3.55]}>
             <boxGeometry args={[0.015, 0.012, 3.85]} />
           </mesh>
         </group>
       ))}
-      <instancedMesh ref={instanced} args={[BOOK, undefined, books.length]}>
-        <meshLambertMaterial />
-      </instancedMesh>
-      <Plant position={[x, 2.14, -1.9]} scale={0.8} />
-      <Plant position={[x, 1.54, -4.9]} scale={0.7} color="#285a44" />
+      {sets.map(([y, z]) => (
+        <Prop key={`${y}${z}`} model={books} position={[x, y + 0.018, z]} rotation={-side * (Math.PI / 2)} scale={1.15} />
+      ))}
+      <Prop model={pot} position={[x, 1.52, -2.0]} />
+      <Prop model={pot} position={[x, 2.12, -3.4]} />
+      <Prop model={pot} position={[x, 0.92, -5.1]} />
     </group>
   );
 }
@@ -127,13 +74,13 @@ const H = ROOM.height;
 const W = ROOM.halfW;
 /** What casts shadows: desk top and legs, monitors, chair, shelves */
 const BLOCKERS: Box[] = [
-  [[-1.35, 0.73, -6.93], [1.35, 0.79, -6.07]],
-  [[-1.25, 0, -6.89], [-0.75, 0.73, -6.11]],
-  [[1.25, 0, -6.89], [1.31, 0.73, -6.11]],
+  [[-1.28, 0.73, -6.9], [1.28, 0.79, -6.1]],
+  [[-1.25, 0.1, -6.88], [-0.7, 0.73, -6.12]],
+  [[1.2, 0, -6.88], [1.27, 0.73, -6.12]],
   [[-1.03, 0.93, -6.75], [-0.03, 1.55, -6.64]],
   [[0.03, 0.93, -6.75], [1.03, 1.55, -6.64]],
-  [[0.47, 0.47, -5.72], [1.03, 0.57, -5.18]],
-  [[0.6, 0.6, -5.24], [1.14, 1.36, -5.1]],
+  [[0.5, 0.2, -5.7], [1.2, 0.55, -5.0]],
+  [[0.6, 0.55, -5.15], [1.25, 0.95, -4.95]],
   [[-W, 0.88, -5.5], [-W + 0.36, 0.92, -1.6]],
   [[W - 0.36, 0.88, -5.5], [W, 0.92, -1.6]],
 ];
@@ -166,13 +113,25 @@ export function Room({ neonA, neonB }: RoomProps) {
       codeA: codeTexture(8),
       codeB: codeTexture(17),
       glow: radialTexture("rgba(255,255,255,0.9)", "rgba(255,255,255,0)"),
-      wood: woodTexture(),
-      plaster: grainTexture(10, 5),
-      weave: grainTexture(6, 8),
     }),
     []
   );
   useEffect(() => () => Object.values(textures).forEach((t) => t.dispose()), [textures]);
+  const plaster = useTexture(surface("plastered_wall"));
+  const planks = useTexture(surface("wood_floor_deck"));
+  useMemo(() => {
+    for (const [set, x, y] of [[plaster, 4, 2], [planks, 3, 4]] as const) {
+      set.forEach((t) => {
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.repeat.set(x, y);
+        t.anisotropy = 8;
+      });
+      set[0].colorSpace = THREE.SRGBColorSpace;
+    }
+  }, [plaster, planks]);
+
+  const loaded = useGLTF(Object.values(MODELS).map(url)) as unknown as { scene: THREE.Group }[];
+  const models = useMemo(() => Object.fromEntries(Object.keys(MODELS).map((key, i) => [key, loaded[i].scene])) as Record<keyof typeof MODELS, THREE.Group>, [loaded]);
 
   const mats = useMemo(
     () => ({
@@ -183,13 +142,11 @@ export function Room({ neonA, neonB }: RoomProps) {
       // Soft additive halos stand in for bloom around the screens and the bulb
       screenGlow: new THREE.MeshBasicMaterial({ map: textures.glow, color: "#8fe9df", transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
       bulbGlow: new THREE.MeshBasicMaterial({ map: textures.glow, color: neonB, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
-      wall: new THREE.MeshStandardMaterial({ color: "#1c2a2c", roughness: 0.92, bumpMap: textures.plaster, bumpScale: 0.6 }),
+      wall: new THREE.MeshStandardMaterial({ map: plaster[0], normalMap: plaster[1], roughnessMap: plaster[2], color: "#33494c" }),
+      floor: new THREE.MeshStandardMaterial({ map: planks[0], normalMap: planks[1], roughnessMap: planks[2], color: "#8fa0a0" }),
       dark: new THREE.MeshStandardMaterial({ color: "#15191b", roughness: 0.32, metalness: 0.6 }),
-      wood: new THREE.MeshStandardMaterial({ map: textures.wood, color: "#8d7a6c", roughness: 0.55, envMapIntensity: 0.6 }),
-      fabric: new THREE.MeshStandardMaterial({ color: "#262b2e", roughness: 0.95, bumpMap: textures.weave, bumpScale: 1.2 }),
-      metal: new THREE.MeshStandardMaterial({ color: "#8a9497", roughness: 0.22, metalness: 1 }),
     }),
-    [textures, neonA, neonB]
+    [textures, plaster, planks, neonA, neonB]
   );
   useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats]);
 
@@ -202,19 +159,20 @@ export function Room({ neonA, neonB }: RoomProps) {
       m.lightMapIntensity = 2.6;
       return m;
     };
-    // The floor gets the same light as a see-through shadow layer over the glass
-    const floor = bake(SURFACES.floor, lights, BLOCKERS, "#10181a", 96);
+    const floor = mats.floor.clone();
+    floor.lightMap = bake(SURFACES.floor, lights, BLOCKERS, "#2b3d40", 96);
+    floor.lightMapIntensity = 2.6;
     return {
       left: make(SURFACES.left),
       right: make(SURFACES.right),
       ceiling: make(SURFACES.ceiling),
-      floor: new THREE.MeshBasicMaterial({ map: floor, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }),
+      floor,
     };
   }, [mats, neonA, neonB]);
   useEffect(
     () => () =>
       Object.values(lit).forEach((m) => {
-        (m instanceof THREE.MeshBasicMaterial ? m.map : m.lightMap)?.dispose();
+        m.lightMap?.dispose();
         m.dispose();
       }),
     [lit]
@@ -224,8 +182,15 @@ export function Room({ neonA, neonB }: RoomProps) {
   const env = useMemo(() => reflections(gl, roomLights(neonA, neonB), [0, 1.3, -4]), [gl, neonA, neonB]);
   useEffect(() => () => env.dispose(), [env]);
   useMemo(() => {
-    for (const m of [mats.dark, mats.metal, mats.wood]) m.envMap = env.texture;
-  }, [mats, env]);
+    mats.dark.envMap = env.texture;
+    // The models reflect the room too, not the sky of the road scene
+    Object.values(models).forEach((model) =>
+      model.traverse((o) => {
+        const material = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+        if (material) material.envMap = env.texture;
+      })
+    );
+  }, [mats, models, env]);
 
   const deskZ = -6.5;
 
@@ -273,18 +238,12 @@ export function Room({ neonA, neonB }: RoomProps) {
         </mesh>
       ))}
 
-      <Shelves side={-1} ledColor={mats.led} />
-      <Shelves side={1} ledColor={mats.led} />
+      <Shelves side={-1} ledColor={mats.led} books={models.books} pot={models.pot} />
+      <Shelves side={1} ledColor={mats.led} books={models.books} pot={models.pot} />
 
       {/* Desk */}
       <group position={[0, 0, deskZ]}>
-        <RoundedBox args={[2.7, 0.06, 0.85]} radius={0.02} smoothness={3} position={[0, 0.76, 0]} material={mats.wood} />
-        <mesh material={mats.dark} position={[-1.0, 0.365, 0]}>
-          <boxGeometry args={[0.5, 0.73, 0.78]} />
-        </mesh>
-        <mesh material={mats.dark} position={[1.28, 0.365, 0]}>
-          <boxGeometry args={[0.05, 0.73, 0.78]} />
-        </mesh>
+        <Prop model={models.desk} position={[0, 0, 0]} scale={[1.28, 1, 1]} />
 
         {/* Two monitors full of code */}
         {(
@@ -322,47 +281,20 @@ export function Room({ neonA, neonB }: RoomProps) {
         </mesh>
 
         {/* Desk lamp */}
-        <group position={[1.24, 0.79, -0.22]}>
-          <mesh material={mats.metal} position={[0, 0.02, 0]}>
-            <cylinderGeometry args={[0.1, 0.12, 0.04, 20]} />
-          </mesh>
-          <mesh material={mats.metal} position={[-0.05, 0.27, 0]} rotation={[0, 0, 0.2]}>
-            <cylinderGeometry args={[0.012, 0.012, 0.5, 8]} />
-          </mesh>
-          <mesh material={mats.metal} position={[-0.14, 0.56, 0.06]} rotation={[0.3, 0, 1.2]}>
-            <cylinderGeometry args={[0.012, 0.012, 0.3, 8]} />
-          </mesh>
-          <mesh material={mats.dark} position={[-0.28, 0.6, 0.12]} rotation={[0, 0, 2.4]}>
-            <coneGeometry args={[0.1, 0.16, 20, 1, true]} />
-          </mesh>
-          <mesh material={mats.bulb} position={[-0.31, 0.56, 0.12]}>
-            <sphereGeometry args={[0.03, 12, 10]} />
-          </mesh>
-          <mesh material={mats.bulbGlow} position={[-0.31, 0.5, 0.2]} scale={0.7}>
-            <planeGeometry args={[1, 1]} />
-          </mesh>
-          <pointLight position={[-0.32, 0.5, 0.2]} color={neonB} intensity={7} distance={5} decay={1.6} />
-        </group>
-
-        <Plant position={[-0.95, 0.79, -0.15]} scale={0.7} color="#2c6a4c" />
-      </group>
-
-      {/* Office chair, turned toward the door */}
-      <group position={[0.75, 0, deskZ + 1.05]} rotation={[0, 0.5, 0]}>
-        <RoundedBox args={[0.56, 0.09, 0.54]} radius={0.04} smoothness={3} position={[0, 0.52, 0]} material={mats.fabric} />
-        <RoundedBox args={[0.5, 0.78, 0.08]} radius={0.04} smoothness={3} position={[0, 0.98, 0.27]} rotation={[-0.12, 0, 0]} material={mats.fabric} />
-        <mesh material={mats.metal} position={[0, 0.27, 0]}>
-          <cylinderGeometry args={[0.03, 0.03, 0.45, 10]} />
+        <Prop model={models.lamp} position={[1.08, 0.79, -0.18]} rotation={-0.5} />
+        <mesh material={mats.bulbGlow} position={[0.86, 1.28, 0.1]} scale={0.45}>
+          <planeGeometry args={[1, 1]} />
         </mesh>
-        {[0, 1, 2, 3, 4].map((i) => (
-          <mesh key={i} material={mats.dark} position={[Math.sin((i / 5) * Math.PI * 2) * 0.17, 0.05, Math.cos((i / 5) * Math.PI * 2) * 0.17]} rotation={[0, (i / 5) * Math.PI * 2, 0]}>
-            <boxGeometry args={[0.04, 0.03, 0.34]} />
-          </mesh>
-        ))}
+        <pointLight position={[0.86, 1.25, 0.1]} color={neonB} intensity={4} distance={5} decay={1.6} />
+
+        <Prop model={models.pot} position={[-1.05, 0.79, -0.15]} />
       </group>
 
-      <Plant position={[-2.9, 0, -7.4]} scale={2.1} />
-      <Plant position={[2.85, 0, -7.3]} scale={1.8} color="#285a44" />
+      {/* Armchair, turned toward the door */}
+      <Prop model={models.chair} position={[0.85, 0, deskZ + 1.15]} rotation={0.5} scale={0.95} />
+
+      <Prop model={models.plant} position={[-2.75, 0, -7.3]} scale={1.5} />
+      <Prop model={models.plant} position={[2.7, 0, -7.2]} rotation={2} scale={1.3} />
 
       {/* One fill light for the room (plus the lamp): the screens, LEDs and city are unlit
           emissive surfaces with additive halos, so they glow without costing lights. */}

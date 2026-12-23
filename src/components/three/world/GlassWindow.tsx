@@ -82,7 +82,6 @@ export function GlassWindow({ world, neonA, count }: GlassWindowProps) {
 
   const mats = useMemo(
     () => ({
-      floor: new THREE.MeshStandardMaterial({ color: "#0a1a1d", roughness: 0.12, metalness: 0.65 }),
       view: new THREE.MeshBasicMaterial({ map: textures.city, toneMapped: false }),
       crack: new THREE.MeshBasicMaterial({ map: textures.crack, color: new THREE.Color(neonA).lerp(new THREE.Color("#ffffff"), 0.55), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
       flash: new THREE.MeshBasicMaterial({ map: textures.flash, color: new THREE.Color(neonA).lerp(new THREE.Color("#ffffff"), 0.6), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
@@ -178,10 +177,7 @@ export function GlassWindow({ world, neonA, count }: GlassWindowProps) {
 
   return (
     <group>
-      {/* Glass floor with LED strips where it meets the walls */}
-      <mesh material={mats.floor} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.001, MID_Z]}>
-        <planeGeometry args={[ROOM.halfW * 2, DEPTH]} />
-      </mesh>
+      {/* LED strips where the floor meets the walls */}
       {[-1, 1].map((s) => (
         <mesh key={s} material={mats.edge} position={[s * (ROOM.halfW - 0.03), 0.012, MID_Z]}>
           <boxGeometry args={[0.02, 0.012, DEPTH]} />
