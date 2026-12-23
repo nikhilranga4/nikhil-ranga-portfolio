@@ -1,4 +1,4 @@
-Road models from sketchfab.com. Changes: textures resized, unused data removed, parts merged by material, rescaled.
+Models from sketchfab.com. Changes: textures resized, unused data removed, parts merged by material, rescaled.
 
 All CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) - credit required:
   cayenne.glb    "(Game Ready / PBR) Porsche Cayenne Turbo 2005" by CCamo
@@ -23,3 +23,11 @@ All CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) - credit required:
                  https://sketchfab.com/3d-models/2c6ff98e5f4f4c88952f69ef3bb99412
   vayanne.glb    "Deus Vayanne Concept 2022 | www.vecarz.com" by vecarz
                  https://sketchfab.com/3d-models/37e0cb314d194d5bbac8e5232029a3ea
+  chair.glb      "Gaming chair" by Vlad
+                 https://sketchfab.com/3d-models/024da6d26b5b460790cacca36d86a3e2
+  laptop.glb     "Laptop" by Aullwen
+                 https://sketchfab.com/3d-models/7d870e900889481395b4a575b9fa8c3e
+  monitor.glb    "Curved Gaming Monitor 2" by DatSketch
+                 https://sketchfab.com/3d-models/67ae15f715fb4169baeb953c7f61eefa
+
+Other room props and surfaces are from polyhaven.com (CC0): see models/room/CREDITS.txt.

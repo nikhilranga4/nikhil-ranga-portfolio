@@ -3,6 +3,8 @@ import { RBox as RoundedBox } from "./geometry";
 import * as THREE from "three";
 import { useThree } from "@react-three/fiber";
 import { useGLTF, useTexture } from "@react-three/drei";
+// Plain clone() leaves a rigged model (the chair) bound to the original's bones
+import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { DOOR } from "./Corridor";
 import { bake, reflections, type Box, type Emitter, type Surface } from "./bake";
 import { codeTexture, radialTexture } from "./textures";
@@ -15,18 +17,20 @@ const FRONT = -DOOR.wall;
 const LENGTH = FRONT - ROOM.back;
 const MID_Z = (FRONT + ROOM.back) / 2;
 
-// Models and surfaces: Poly Haven (CC0), textures shrunk for the web
+// Surfaces and most props: Poly Haven (CC0). Chair, laptop, monitor: Sketchfab (public/models/CREDITS.txt)
+const gltf = (name: string) => `/models/room/${name}/${name}.gltf`;
 const MODELS = {
-  chair: "modern_arm_chair_01",
-  desk: "metal_office_desk",
-  lamp: "desk_lamp_arm_01",
-  plant: "potted_plant_02",
-  pot: "potted_plant_04",
-  books: "book_encyclopedia_set_01",
+  chair: "/models/room/setup/chair.glb",
+  laptop: "/models/room/setup/laptop.glb",
+  monitor: "/models/room/setup/monitor.glb",
+  desk: gltf("metal_office_desk"),
+  lamp: gltf("desk_lamp_arm_01"),
+  plant: gltf("potted_plant_02"),
+  pot: gltf("potted_plant_04"),
+  books: gltf("book_encyclopedia_set_01"),
 } as const;
-const url = (name: string) => `/models/room/${name}/${name}.gltf`;
 const surface = (name: string) => [`/textures/room/${name}-diff.jpg`, `/textures/room/${name}-nor.jpg`, `/textures/room/${name}-rough.jpg`];
-Object.values(MODELS).forEach((name) => useGLTF.preload(url(name)));
+Object.values(MODELS).forEach((url) => useGLTF.preload(url));
 
 interface PropProps {
   model: THREE.Object3D;
@@ -39,6 +43,39 @@ interface PropProps {
 function Prop({ model, position, rotation = 0, scale = 1 }: PropProps) {
   const copy = useMemo(() => model.clone(true), [model]);
   return <primitive object={copy} position={position} rotation={[0, rotation, 0]} scale={scale} />;
+}
+
+/** A downloaded model turned to face +z, centred on its footprint, standing on y = 0, `size` wide or tall */
+function fitted(model: THREE.Object3D, yaw: number, axis: "x" | "y", size: number) {
+  const inner = new THREE.Group().add(clone(model));
+  inner.rotation.y = yaw;
+  const box = new THREE.Box3().setFromObject(inner);
+  const centre = box.getCenter(new THREE.Vector3());
+  inner.position.set(-centre.x, -box.min.y, -centre.z);
+  const outer = new THREE.Group().add(inner);
+  outer.scale.setScalar(size / box.getSize(new THREE.Vector3())[axis]);
+  return outer;
+}
+
+/** Puts a picture on the monitor's black panel: texture coordinates projected straight across its curve */
+function withScreen(model: THREE.Object3D, screen: THREE.Material) {
+  const copy = model.clone(true);
+  copy.updateMatrixWorld(true);
+  copy.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if ((mesh.material as THREE.Material | undefined)?.name !== "Material.002") return;
+    const geometry = mesh.geometry.clone();
+    const world = geometry.clone().applyMatrix4(mesh.matrixWorld);
+    world.computeBoundingBox();
+    const { min, max } = world.boundingBox!;
+    const at = world.attributes.position;
+    const uv = new Float32Array(at.count * 2);
+    for (let i = 0; i < at.count; i++) uv.set([(max.z - at.getZ(i)) / (max.z - min.z), (at.getY(i) - min.y) / (max.y - min.y)], i * 2);
+    geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    mesh.geometry = geometry;
+    mesh.material = screen;
+  });
+  return copy;
 }
 
 function Shelves({ side, ledColor, books, pot }: { side: 1 | -1; ledColor: THREE.Material; books: THREE.Object3D; pot: THREE.Object3D }) {
@@ -79,8 +116,8 @@ const BLOCKERS: Box[] = [
   [[1.2, 0, -6.88], [1.27, 0.73, -6.12]],
   [[-1.03, 0.93, -6.75], [-0.03, 1.55, -6.64]],
   [[0.03, 0.93, -6.75], [1.03, 1.55, -6.64]],
-  [[0.5, 0.2, -5.7], [1.2, 0.55, -5.0]],
-  [[0.6, 0.55, -5.15], [1.25, 0.95, -4.95]],
+  [[0.32, 0.25, -5.8], [0.92, 0.55, -5.2]],
+  [[0.62, 0.55, -5.55], [1.02, 1.17, -5.15]],
   [[-W, 0.88, -5.5], [-W + 0.36, 0.92, -1.6]],
   [[W - 0.36, 0.88, -5.5], [W, 0.92, -1.6]],
 ];
@@ -130,7 +167,7 @@ export function Room({ neonA, neonB }: RoomProps) {
     }
   }, [plaster, planks]);
 
-  const loaded = useGLTF(Object.values(MODELS).map(url)) as unknown as { scene: THREE.Group }[];
+  const loaded = useGLTF(Object.values(MODELS)) as unknown as { scene: THREE.Group }[];
   const models = useMemo(() => Object.fromEntries(Object.keys(MODELS).map((key, i) => [key, loaded[i].scene])) as Record<keyof typeof MODELS, THREE.Group>, [loaded]);
 
   const mats = useMemo(
@@ -192,6 +229,24 @@ export function Room({ neonA, neonB }: RoomProps) {
     );
   }, [mats, models, env]);
 
+  const setup = useMemo(() => {
+    const laptop = models.laptop.clone(true);
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(29.4, 17.9), mats.screenB);
+    screen.position.set(0, 11.16, -10.55);
+    laptop.add(screen);
+    return {
+      // The chair model faces 13 degrees off +z
+      chair: fitted(models.chair, -0.225, "y", 1.2),
+      laptop: fitted(laptop, 0, "x", 0.38),
+      // Two curved monitors, angled in
+      monitors: ([[-0.53, 0.13, mats.screenA], [0.53, -0.13, mats.screenB]] as const).map(([x, ry, material]) => ({
+        x,
+        ry,
+        object: fitted(withScreen(models.monitor, material), -Math.PI / 2, "x", 0.98),
+      })),
+    };
+  }, [models, mats]);
+
   const deskZ = -6.5;
 
   return (
@@ -245,29 +300,16 @@ export function Room({ neonA, neonB }: RoomProps) {
       <group position={[0, 0, deskZ]}>
         <Prop model={models.desk} position={[0, 0, 0]} scale={[1.28, 1, 1]} />
 
-        {/* Two monitors full of code */}
-        {(
-          [
-            [-0.53, 0.13, mats.screenA],
-            [0.53, -0.13, mats.screenB],
-          ] as const
-        ).map(([x, ry, screen], i) => (
-          <group key={i} position={[x, 1.24, -0.18]} rotation={[0, ry, 0]}>
-            <RoundedBox args={[1.02, 0.62, 0.04]} radius={0.015} smoothness={3} material={mats.dark} />
-            <mesh material={screen} position={[0, 0.01, 0.021]}>
-              <planeGeometry args={[0.96, 0.56]} />
-            </mesh>
-            <mesh material={mats.screenGlow} position={[0, 0.01, 0.05]} scale={[1.9, 1.3, 1]}>
+        {/* Two curved monitors full of code, and a laptop */}
+        {setup.monitors.map(({ x, ry, object }) => (
+          <group key={x} position={[x, 0.79, -0.21]} rotation={[0, ry, 0]}>
+            <primitive object={object} />
+            <mesh material={mats.screenGlow} position={[0, 0.43, 0.09]} scale={[1.9, 1.3, 1]}>
               <planeGeometry args={[1, 1]} />
-            </mesh>
-            <mesh material={mats.dark} position={[0, -0.38, -0.04]}>
-              <boxGeometry args={[0.05, 0.2, 0.03]} />
             </mesh>
           </group>
         ))}
-        <mesh material={mats.dark} position={[0, 0.8, -0.2]}>
-          <boxGeometry args={[0.5, 0.02, 0.16]} />
-        </mesh>
+        <primitive object={setup.laptop} position={[-0.77, 0.79, 0.13]} rotation={[0, 0.38, 0]} />
 
         {/* Keyboard with an underglow, mouse and mug */}
         <RoundedBox args={[0.66, 0.03, 0.21]} radius={0.01} smoothness={2} position={[0, 0.805, 0.17]} material={mats.dark} />
@@ -290,8 +332,8 @@ export function Room({ neonA, neonB }: RoomProps) {
         <Prop model={models.pot} position={[-1.05, 0.79, -0.15]} />
       </group>
 
-      {/* Armchair, turned toward the door */}
-      <Prop model={models.chair} position={[0.85, 0, deskZ + 1.15]} rotation={0.5} scale={0.95} />
+      {/* Gaming chair, pushed back and swung out from the desk */}
+      <primitive object={setup.chair} position={[0.62, 0, deskZ + 1.0]} rotation={[0, -2.25, 0]} />
 
       <Prop model={models.plant} position={[-2.75, 0, -7.3]} scale={1.5} />
       <Prop model={models.plant} position={[2.7, 0, -7.2]} rotation={2} scale={1.3} />

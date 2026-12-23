@@ -381,7 +381,7 @@ const Footer = () => {
             <p>© {new Date().getFullYear()} Nikhil Ranga. All rights reserved.</p>
             <p className="font-mono">
               Built with React · Three.js · Framer Motion ·{" "}
-              <a href="/models/road/CREDITS.txt" target="_blank" rel="noopener noreferrer" className="underline hover:text-brand-1">
+              <a href="/models/CREDITS.txt" target="_blank" rel="noopener noreferrer" className="underline hover:text-brand-1">
                 3D model credits
               </a>
             </p>

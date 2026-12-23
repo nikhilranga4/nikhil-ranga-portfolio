@@ -11,7 +11,7 @@ import { CARD_PLANE, ROAD, ROAD_HALF, ROAD_X0, STREET_Y, clamp01, fallBlend, hov
 import { buildModel, disposeModels, type Fit, type Model } from "./models";
 import { oversizeTexture, radialTexture, roadTexture, softRectTexture, zebraTexture } from "./textures";
 
-/** Real models from Sketchfab, turned and sized to the road; authors in public/models/road/CREDITS.txt */
+/** Real models from Sketchfab, turned and sized to the road; authors in public/models/CREDITS.txt */
 const url = (name: string) => `/models/road/${name}.glb`;
 /** Sizes are in the road's units (vehicles are drawn 1.25x or larger) */
 const VEHICLE_FITS: Record<string, Fit> = {
