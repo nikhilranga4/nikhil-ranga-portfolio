@@ -1,0 +1,33 @@
+Models from sketchfab.com. Changes: textures resized, unused data removed, parts merged by material, rescaled.
+
+All CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) - credit required:
+  cayenne.glb    "(Game Ready / PBR) Porsche Cayenne Turbo 2005" by CCamo
+                 https://sketchfab.com/3d-models/0c21727cc75e4ecbb39c4eb5c78991ad
+  bus.glb        "City bus" by MaG80
+                 https://sketchfab.com/3d-models/d1b260bf1af646d5a1f81921c7eae6f3
+  truck.glb      "MAN TGX 2010 V8 - High-Detail Semi-Truck" by DevPoly3D
+                 https://sketchfab.com/3d-models/34ce748d9a4b4de7b035cfe5cb97f5d1
+  brooklyn.glb   "Brooklyn Street Row Buildings Low Poly" by B0rn2D13
+                 https://sketchfab.com/3d-models/370ca970f4cd4c638f95fe17617d0bc1
+  apartment.glb  "Modern Apartment Complex, 505 West 19 Street" by 99.Miles
+                 https://sketchfab.com/3d-models/ec3905031a734cb88b4aa00f571c2deb
+  mclaren.glb    "Mclaren W1" by Ricy
+                 https://sketchfab.com/3d-models/b4183ce6d52a4a8796b82481f2fc8119
+  revuelto.glb   "Free Lamborghini Revuelto" by ALIEEEN
+                 https://sketchfab.com/3d-models/cf52245eb68f48daa909c7ad2a8deaa3
+  valhalla.glb   "Aston Martin Valhalla" by JUSTGAME
+                 https://sketchfab.com/3d-models/b0e8235ae0f043adb49b94241b8d38b7
+  jesko.glb      "Koenigsegg Jesko Absolut" by JUSTGAME
+                 https://sketchfab.com/3d-models/d0958e889cbd43dd9fdb3f310d8ccc77
+  ferrari.glb    "Ferrari F8" by 3D Cars Studio
+                 https://sketchfab.com/3d-models/2c6ff98e5f4f4c88952f69ef3bb99412
+  vayanne.glb    "Deus Vayanne Concept 2022 | www.vecarz.com" by vecarz
+                 https://sketchfab.com/3d-models/37e0cb314d194d5bbac8e5232029a3ea
+  chair.glb      "Gaming chair" by Vlad
+                 https://sketchfab.com/3d-models/024da6d26b5b460790cacca36d86a3e2
+  laptop.glb     "Laptop" by Aullwen
+                 https://sketchfab.com/3d-models/7d870e900889481395b4a575b9fa8c3e
+  monitor.glb    "Curved Gaming Monitor 2" by DatSketch
+                 https://sketchfab.com/3d-models/67ae15f715fb4169baeb953c7f61eefa
+
+Other room props and surfaces are from polyhaven.com (CC0): see models/room/CREDITS.txt.
