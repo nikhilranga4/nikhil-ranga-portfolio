@@ -31,7 +31,14 @@ export interface Fit {
 function floats(src: THREE.BufferGeometry, name: string, size: number) {
   const a = src.getAttribute(name);
   const arr = new Float32Array(src.getAttribute("position").count * size);
-  if (a) for (let i = 0; i < a.count; i++) for (let c = 0; c < size; c++) arr[i * size + c] = a.getComponent(i, c);
+  // getComponent per value took most of the build; plain float data (all but a few) is copied directly
+  const inter = a as THREE.InterleavedBufferAttribute | undefined;
+  const data = inter?.isInterleavedBufferAttribute ? inter.data.array : a?.array;
+  if (a && data instanceof Float32Array && !a.normalized && a.itemSize === size) {
+    const stride = inter!.isInterleavedBufferAttribute ? inter!.data.stride : size;
+    const offset = inter!.isInterleavedBufferAttribute ? inter!.offset : 0;
+    for (let i = 0, at = offset; i < a.count; i++, at += stride) for (let c = 0; c < size; c++) arr[i * size + c] = data[at + c];
+  } else if (a) for (let i = 0; i < a.count; i++) for (let c = 0; c < size; c++) arr[i * size + c] = a.getComponent(i, c);
   return new THREE.BufferAttribute(arr, size);
 }
 
@@ -51,6 +58,7 @@ function material(src: THREE.MeshStandardMaterial, fit: Fit) {
 export function buildModel(scene: THREE.Object3D, fit: Fit): Model {
   scene.updateMatrixWorld(true);
   const groups = new Map<THREE.MeshStandardMaterial, THREE.BufferGeometry[]>();
+  const turn = new THREE.Matrix4();
   scene.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -62,10 +70,9 @@ export function buildModel(scene: THREE.Object3D, fit: Fit): Model {
     g.setAttribute("position", floats(src, "position", 3));
     g.setAttribute("normal", floats(src, "normal", 3));
     g.setAttribute("uv", floats(src, "uv", 2));
-    g.setIndex(src.index ? Array.from(src.index.array) : [...Array(src.getAttribute("position").count).keys()]);
+    g.setIndex(new THREE.BufferAttribute(src.index ? new Uint32Array(src.index.array) : Uint32Array.from({ length: src.getAttribute("position").count }, (_, i) => i), 1));
     if (!src.getAttribute("normal")) g.computeVertexNormals();
-    g.applyMatrix4(mesh.matrixWorld);
-    g.rotateY(fit.yaw);
+    g.applyMatrix4(turn.makeRotationY(fit.yaw).multiply(mesh.matrixWorld));
     groups.set(mat, [...(groups.get(mat) ?? []), g]);
   });
 
