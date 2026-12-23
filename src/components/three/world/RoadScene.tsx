@@ -18,9 +18,12 @@ const VEHICLE_FITS: Record<string, Fit> = {
   truck: { yaw: 0, axis: "z", size: 4.1, paint: "Grey" },
   bus: { yaw: 0, axis: "z", size: 7 },
   cayenne: { yaw: Math.PI, axis: "z", size: 3.4 },
-  mercedes: { yaw: 0, axis: "z", size: 3.3 },
-  golf: { yaw: 0, axis: "z", size: 3 },
-  renault: { yaw: Math.PI / 2, axis: "z", size: 2.7 },
+  mclaren: { yaw: Math.PI, axis: "z", size: 3.3 },
+  revuelto: { yaw: 0, axis: "z", size: 3.4 },
+  valhalla: { yaw: 0, axis: "z", size: 3.3 },
+  jesko: { yaw: 0, axis: "z", size: 3.3 },
+  ferrari: { yaw: 0, axis: "z", size: 3.2 },
+  vayanne: { yaw: 0, axis: "z", size: 3.2 },
 };
 const VEHICLES = Object.keys(VEHICLE_FITS);
 /** Buildings are sized by their frontage (x), with the street side turned to +z */
@@ -453,9 +456,12 @@ export function RoadScene({ world, lite, colors }: RoadSceneProps) {
       { lane: 5, dir: -1 },
     ];
     const perLane = lite ? 2 : 3;
+    // Dealt in turn from a shuffled deck, so every model shows up before any repeats
+    const deck = [...TRAFFIC_MODELS].sort(() => rand() - 0.5);
+    let dealt = 0;
     return lanes.flatMap(({ lane, dir }) =>
       Array.from({ length: perLane }, (_, i) => ({
-        model: TRAFFIC_MODELS[Math.floor(rand() * TRAFFIC_MODELS.length)],
+        model: deck[dealt++ % deck.length],
         lateral: (lane - 2.5) * ROAD.lane + (rand() - 0.5) * 0.5,
         dir,
         base: ((i + rand() * 0.6) / perLane) * TRAFFIC_SPAN,
@@ -512,6 +518,9 @@ export function RoadScene({ world, lite, colors }: RoadSceneProps) {
       ay: new THREE.Vector3(),
       az: new THREE.Vector3(),
       counts: new Map<string, number>(),
+      view: new THREE.Frustum(),
+      projection: new THREE.Matrix4(),
+      around: new THREE.Sphere(),
       mode: "",
     }),
     []
@@ -632,8 +641,10 @@ export function RoadScene({ world, lite, colors }: RoadSceneProps) {
     if (sky.current) sky.current.position.copy(camera.position);
 
     // ── Moving things ──
-    const { dummy, counts, pivot } = tmp;
+    const { dummy, counts, pivot, view, around } = tmp;
     counts.clear();
+    camera.updateMatrixWorld();
+    view.setFromProjectionMatrix(tmp.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const pos = glowGeo.attributes.position as THREE.BufferAttribute;
     const col = glowGeo.attributes.color as THREE.BufferAttribute;
     let glow = lamps.length;
@@ -651,6 +662,10 @@ export function RoadScene({ world, lite, colors }: RoadSceneProps) {
       const shape = shapes[model];
       const i = counts.get(model) ?? 0;
       if (!shape || i >= CAP) return;
+      // Detailed models: skip those out of view (with room to spare, the camera may move on this frame)
+      around.center.set(x, STREET_Y + 1, z);
+      around.radius = shape.length * scale + 6;
+      if (!view.intersectsSphere(around)) return;
       counts.set(model, i + 1);
       dummy.position.set(x, STREET_Y, z);
       dummy.rotation.set(0, theta, 0);

@@ -1,12 +1,8 @@
-Road models from sketchfab.com. Changes: textures resized, parts merged by material, rescaled.
+Road models from sketchfab.com. Changes: textures resized, unused data removed, parts merged by material, rescaled.
 
-CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) - credit required:
+All CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) - credit required:
   cayenne.glb    "(Game Ready / PBR) Porsche Cayenne Turbo 2005" by CCamo
                  https://sketchfab.com/3d-models/0c21727cc75e4ecbb39c4eb5c78991ad
-  mercedes.glb   "Mercedes-Benz 190 (W201) - Low Poly 3D Model" by Yuriy Melnikov
-                 https://sketchfab.com/3d-models/201d05b873da4c5d801670c1b5ddc7c7
-  golf.glb       "Volkswagen Golf Mk1 (1983) - Low Poly 3D Model" by Yuriy Melnikov
-                 https://sketchfab.com/3d-models/5ec88817d7a64f76b14e06e18a7c0923
   bus.glb        "City bus" by MaG80
                  https://sketchfab.com/3d-models/d1b260bf1af646d5a1f81921c7eae6f3
   truck.glb      "MAN TGX 2010 V8 - High-Detail Semi-Truck" by DevPoly3D
@@ -15,7 +11,15 @@ CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) - credit required:
                  https://sketchfab.com/3d-models/370ca970f4cd4c638f95fe17617d0bc1
   apartment.glb  "Modern Apartment Complex, 505 West 19 Street" by 99.Miles
                  https://sketchfab.com/3d-models/ec3905031a734cb88b4aa00f571c2deb
-
-CC0 (public domain):
-  renault.glb    "Renault 5 (1972) 1:24" by Nozich
-                 https://sketchfab.com/3d-models/04355f610a4f4d01a0c85773c6018ab4
+  mclaren.glb    "Mclaren W1" by Ricy
+                 https://sketchfab.com/3d-models/b4183ce6d52a4a8796b82481f2fc8119
+  revuelto.glb   "Free Lamborghini Revuelto" by ALIEEEN
+                 https://sketchfab.com/3d-models/cf52245eb68f48daa909c7ad2a8deaa3
+  valhalla.glb   "Aston Martin Valhalla" by JUSTGAME
+                 https://sketchfab.com/3d-models/b0e8235ae0f043adb49b94241b8d38b7
+  jesko.glb      "Koenigsegg Jesko Absolut" by JUSTGAME
+                 https://sketchfab.com/3d-models/d0958e889cbd43dd9fdb3f310d8ccc77
+  ferrari.glb    "Ferrari F8" by 3D Cars Studio
+                 https://sketchfab.com/3d-models/2c6ff98e5f4f4c88952f69ef3bb99412
+  vayanne.glb    "Deus Vayanne Concept 2022 | www.vecarz.com" by vecarz
+                 https://sketchfab.com/3d-models/37e0cb314d194d5bbac8e5232029a3ea

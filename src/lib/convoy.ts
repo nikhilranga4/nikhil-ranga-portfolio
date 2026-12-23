@@ -7,7 +7,7 @@
  */
 
 export const CAB_MODELS = ["truck"] as const;
-export const CAR_MODELS = ["cayenne", "mercedes", "golf", "renault"] as const;
+export const CAR_MODELS = ["mclaren", "revuelto", "valhalla", "jesko", "ferrari", "vayanne", "cayenne"] as const;
 export type CabModel = (typeof CAB_MODELS)[number];
 export type CarModel = (typeof CAR_MODELS)[number];
 
