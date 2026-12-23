@@ -32,10 +32,19 @@ export function Precompile({ onCompiled, onReady }: { onCompiled?: () => void; o
       .then(() => {
         if (cancelled) return;
         // One throwaway render with everything shown, so geometry and textures are on the GPU
-        // too (the boot screen still covers the canvas)
+        // too (the boot screen still covers the canvas). Out-of-view objects are included: left
+        // to culling, the road would upload mid-scroll and stall it
+        const culled: THREE.Object3D[] = [];
+        scene.traverse((o) => {
+          if (o.frustumCulled) {
+            culled.push(o);
+            o.frustumCulled = false;
+          }
+        });
         hidden.forEach((o) => (o.visible = true));
         gl.render(scene, camera);
         hidden.forEach((o) => (o.visible = false));
+        culled.forEach((o) => (o.frustumCulled = true));
         compiledRef.current?.();
         invalidate();
         requestAnimationFrame(() => requestAnimationFrame(() => !cancelled && ready.current?.()));

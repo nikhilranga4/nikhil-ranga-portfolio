@@ -134,6 +134,9 @@ const categoryOf = (project: Project): Exclude<Category, "all"> => {
   return "web";
 };
 
+/** Small copy for the lists: decoding a dozen full screenshots at once stalls the scroll */
+const thumb = (image: string) => `/thumbs${image}`;
+
 const CATEGORY_META = {
   web: { label: "Web app", icon: Globe },
   mobile: { label: "Mobile app", icon: Smartphone },
@@ -475,7 +478,7 @@ const Projects = () => {
                       </span>
                       <span className="h-11 w-16 shrink-0 overflow-hidden rounded-lg bg-muted ring-1 ring-border">
                         <img
-                          src={p.image}
+                          src={thumb(p.image)}
                           alt=""
                           loading="lazy"
                           className="h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-110"
@@ -521,7 +524,7 @@ const Projects = () => {
                   )}
                 >
                   <span className="block aspect-[4/3] bg-muted">
-                    <img src={p.image} alt="" loading="lazy" className="h-full w-full object-cover object-top" />
+                    <img src={thumb(p.image)} alt="" loading="lazy" className="h-full w-full object-cover object-top" />
                   </span>
                   <span className="block truncate bg-background/80 px-2 py-1.5 text-[0.7rem] font-semibold">
                     {p.title}

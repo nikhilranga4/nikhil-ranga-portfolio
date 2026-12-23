@@ -1,0 +1,7 @@
+# 3D models and textures: keep for a day, then refresh in the background
+/models/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/textures/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/thumbs/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
