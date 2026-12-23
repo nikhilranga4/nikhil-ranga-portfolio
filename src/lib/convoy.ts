@@ -6,8 +6,8 @@
  * as one.
  */
 
-export const CAB_MODELS = ["truck", "truck-flat", "delivery", "delivery-flat", "garbage-truck", "firetruck"] as const;
-export const CAR_MODELS = ["sedan", "sedan-sports", "taxi", "suv", "suv-luxury", "police", "ambulance", "hatchback-sports", "van", "delivery"] as const;
+export const CAB_MODELS = ["truck"] as const;
+export const CAR_MODELS = ["cayenne", "mercedes", "golf", "renault"] as const;
 export type CabModel = (typeof CAB_MODELS)[number];
 export type CarModel = (typeof CAR_MODELS)[number];
 

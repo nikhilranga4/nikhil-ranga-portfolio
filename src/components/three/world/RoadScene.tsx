@@ -8,12 +8,28 @@ import { ARRIVAL_MS, CAB_MODELS, CAR_MODELS, LETTER_DROP_MS, LETTER_GAP_MS, NAME
 import type { PaletteColors } from "@/lib/palettes";
 import { ROUTE_FROM, cameraD, getRoute, pageToRoad, routeAt, type Route, type RoutePoint } from "./route";
 import { CARD_PLANE, ROAD, ROAD_HALF, ROAD_X0, STREET_Y, clamp01, fallBlend, hoverHeight, landedAt, roadScale, type WorldState } from "./timeline";
+import { buildModel, disposeModels, type Fit, type Model } from "./models";
 import { oversizeTexture, radialTexture, roadTexture, softRectTexture, zebraTexture } from "./textures";
 
-/** Kenney City Kit (Commercial), CC0: 16 buildings merged into one compressed file */
-const CITY_URL = "/models/city/city.glb";
-/** Kenney Car Kit, CC0: 15 vehicles merged into one compressed file */
-const CARS_URL = "/models/cars/cars.glb";
+/** Real models from Sketchfab, turned and sized to the road; authors in public/models/road/CREDITS.txt */
+const url = (name: string) => `/models/road/${name}.glb`;
+/** Sizes are in the road's units (vehicles are drawn 1.25x or larger) */
+const VEHICLE_FITS: Record<string, Fit> = {
+  truck: { yaw: 0, axis: "z", size: 4.1, paint: "Grey" },
+  bus: { yaw: 0, axis: "z", size: 7 },
+  cayenne: { yaw: Math.PI, axis: "z", size: 3.4 },
+  mercedes: { yaw: 0, axis: "z", size: 3.3 },
+  golf: { yaw: 0, axis: "z", size: 3 },
+  renault: { yaw: Math.PI / 2, axis: "z", size: 2.7 },
+};
+const VEHICLES = Object.keys(VEHICLE_FITS);
+/** Buildings are sized by their frontage (x), with the street side turned to +z */
+const BUILDING_FITS = {
+  brooklyn: { yaw: -Math.PI / 2, axis: "x", size: 6, matte: true },
+  apartment: { yaw: 0, axis: "x", size: 2.5, matte: true },
+} satisfies Record<string, Fit>;
+type Kind = keyof typeof BUILDING_FITS;
+const KINDS = Object.keys(BUILDING_FITS) as Kind[];
 /** Poly Haven skies (CC0), graded to JPG */
 const SKY_URLS = ["/sky/sky-night.jpg", "/sky/sky-day.jpg"];
 /** Helvetiker Bold (MgOpen Moderna), just the name's letters, for the 3D name on the last truck */
@@ -24,37 +40,19 @@ const NAME_LINES = NAME_LOAD.split(" ").length;
 /** Letters lie flat on the bed, face up (0 = flat), so they read straight from the camera above */
 const LETTER_LEAN = 0;
 
-/** Footprints (Kenney units) of the buildings we place: [width, depth, height] */
-const KIT = {
-  "building-skyscraper-a": [1.36, 1.36, 2.88],
-  "building-skyscraper-b": [1.36, 1.36, 4.48],
-  "building-skyscraper-c": [1.28, 1.39, 4.08],
-  "building-skyscraper-d": [1.28, 1.39, 5.47],
-  "building-skyscraper-e": [1.29, 1.24, 4.08],
-  "building-f": [0.84, 1.03, 1.69],
-  "building-g": [0.97, 0.92, 1.69],
-  "building-i": [1.24, 1.3, 1.68],
-  "building-l": [1.37, 1.4, 2.27],
-  "building-m": [1.24, 1.24, 3.15],
-} as const;
-type Kind = keyof typeof KIT;
-/** Low enough that their roofs stay well under the hovering camera */
-const FRONT_ROW: Kind[] = ["building-f", "building-g", "building-i", "building-l", "building-m", "building-skyscraper-a"];
-const BACK_ROW: Kind[] = ["building-skyscraper-b", "building-skyscraper-c", "building-skyscraper-e", "building-l", "building-m", "building-i"];
-
 const PAVE = 4;
 /** Each row of buildings runs on this far past its leg's corners (overlaps are dropped) */
 const ROW_RUN = 30;
 /** Back rows sit this much further from the road than the front rows, on the left / right */
 const BACK_OFFSET = { [-1]: 15, [1]: 17 } as const;
-/** The tower we fell from (a real skyscraper, stretched to reach the street) */
+/** The tower we fell from: the apartment block, stacked floor on floor up to the roof we left */
 const TOWER = { x: 0, z: 8, w: 15, d: 15 };
 
 /** Ambient traffic wraps around the camera over this length of road */
 const TRAFFIC_SPAN = 140;
 /** Most instances of one vehicle model on screen at once */
 const CAP = 10;
-const VEHICLES = [...new Set<string>([...CAB_MODELS, ...CAR_MODELS])];
+const TRAFFIC_MODELS = [...CAR_MODELS, "bus"];
 
 interface Placement {
   kind: Kind;
@@ -62,6 +60,9 @@ interface Placement {
   z: number;
   rot: number;
   scale: number;
+  /** Which stretch of road it lines: each is drawn (and culled) separately */
+  leg: number;
+  y?: number;
   stretch?: [number, number, number];
 }
 
@@ -120,7 +121,7 @@ const overlaps = (a: Box, b: Box) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] &
  * placed in rows along each leg; any that would land on a road or on another building are dropped,
  * so the outside of each bend and the block inside it fill in on their own.
  */
-function cityLayout(route: Route): CityLayout {
+function cityLayout(route: Route, kit: Record<Kind, Model>): CityLayout {
   const rand = rng(11);
   const RH = ROAD_HALF;
   const { legs } = route;
@@ -198,12 +199,12 @@ function cityLayout(route: Route): CityLayout {
   // ── Buildings: front rows first (they win the corners), then the back rows ──
   const buildings: Placement[] = [];
   const taken: Box[] = [[TOWER.x - TOWER.w / 2, TOWER.z - TOWER.d / 2, TOWER.x + TOWER.w / 2, TOWER.z + TOWER.d / 2]];
-  const row = (leg: Route["legs"][number], kinds: Kind[], side: 1 | -1, offset: number, scale: number) => {
+  const row = (leg: Route["legs"][number], side: 1 | -1, offset: number, scale: number) => {
     const len = leg.to - leg.from;
     let a = -ROW_RUN;
     while (a < len + ROW_RUN) {
-      const kind = kinds[Math.floor(rand() * kinds.length)];
-      const [w, d] = KIT[kind];
+      const kind = KINDS[Math.floor(rand() * KINDS.length)];
+      const { width: w, length: d } = kit[kind];
       const s = scale * (0.9 + rand() * 0.25);
       const half = (w * s) / 2;
       const along = a + half;
@@ -216,12 +217,13 @@ function cityLayout(route: Route): CityLayout {
       }
       taken.push(foot);
       // Facing the road
-      buildings.push({ kind, x: c.x, z: c.z, rot: (side > 0 ? Math.PI : 0) - leg.heading, scale: s });
+      buildings.push({ kind, x: c.x, z: c.z, rot: (side > 0 ? Math.PI : 0) - leg.heading, scale: s, leg: legs.indexOf(leg) });
       a = along + half + 1.5 + rand() * 3;
     }
   };
-  for (const leg of legs) for (const side of [-1, 1] as const) row(leg, FRONT_ROW, side, 0, 6);
-  for (const leg of legs) for (const side of [-1, 1] as const) row(leg, BACK_ROW, side, BACK_OFFSET[side], 6.5);
+  for (const leg of legs) for (const side of [-1, 1] as const) row(leg, side, 0, 6);
+  // The back rows are the same blocks built bigger, so they rise over the front ones
+  for (const leg of legs) for (const side of [-1, 1] as const) row(leg, side, BACK_OFFSET[side], 9);
 
   // ── Ground under all of it ──
   let minX = Infinity;
@@ -266,49 +268,6 @@ function stripGeometry(strips: CityLayout["strips"]) {
   return g;
 }
 
-interface VehicleShape {
-  geometry: THREE.BufferGeometry;
-  length: number;
-  width: number;
-  height: number;
-}
-
-/**
- * One vehicle (body and wheels) as a single plain geometry: the compressed attributes are expanded
- * and each part's transform baked in, so every vehicle is one instanced draw.
- */
-function vehicleShape(root: THREE.Object3D): VehicleShape | null {
-  root.updateMatrixWorld(true);
-  const parts: THREE.BufferGeometry[] = [];
-  root.traverse((o) => {
-    const mesh = o as THREE.Mesh;
-    if (!mesh.isMesh) return;
-    const src = mesh.geometry;
-    const g = new THREE.BufferGeometry();
-    for (const name of ["position", "normal", "uv"] as const) {
-      const a = src.getAttribute(name);
-      if (!a) continue;
-      const size = a.itemSize;
-      const arr = new Float32Array(a.count * size);
-      for (let i = 0; i < a.count; i++) {
-        arr[i * size] = a.getX(i);
-        if (size > 1) arr[i * size + 1] = a.getY(i);
-        if (size > 2) arr[i * size + 2] = a.getZ(i);
-      }
-      g.setAttribute(name, new THREE.BufferAttribute(arr, size));
-    }
-    if (src.index) g.setIndex(Array.from(src.index.array as ArrayLike<number>));
-    g.applyMatrix4(mesh.matrixWorld);
-    parts.push(g);
-  });
-  if (!parts.length) return null;
-  const geometry = mergeGeometries(parts) ?? parts[0];
-  parts.forEach((p) => p !== geometry && p.dispose());
-  geometry.computeBoundingBox();
-  const box = geometry.boundingBox!;
-  return { geometry, length: box.max.z - box.min.z, width: box.max.x - box.min.x, height: box.max.y };
-}
-
 interface RoadSceneProps {
   world: MutableRefObject<WorldState>;
   /** Theme colours, for the 3D name's gradient */
@@ -319,7 +278,7 @@ interface RoadSceneProps {
 
 /**
  * Where the fall ends: a six-lane avenue seen from straight above, lined with real buildings
- * (Kenney City Kit) and busy with real traffic (Kenney Car Kit), turning right or left between
+ * and busy with real traffic, turning right or left between
  * every two sections (see route.ts). Every page section rides on a wide-load truck in the convoy
  * up the middle of it; the cards themselves are page HTML and this draws everything around them,
  * mapped so each truck stays exactly under its card (the camera turns with the road, so the cards
@@ -328,41 +287,16 @@ interface RoadSceneProps {
  */
 export function RoadScene({ world, lite, colors }: RoadSceneProps) {
   const { gl, scene, camera } = useThree();
-  const cityKit = useGLTF(CITY_URL);
-  const cars = useGLTF(CARS_URL);
+  const vehicleFiles = useGLTF(VEHICLES.map(url));
+  const buildingFiles = useGLTF(KINDS.map(url));
   const font = useFont(FONT_URL);
   const [skyNight, skyDay] = useTexture(SKY_URLS);
 
   // ── Models ──
-  const { buildings, cityMap } = useMemo(() => {
-    const meshes: Record<string, THREE.Mesh> = {};
-    let map: THREE.Texture | null = null;
-    for (const sc of cityKit.scenes) {
-      sc.traverse((o) => {
-        const m = o as THREE.Mesh;
-        if (!m.isMesh) return;
-        // The loader de-duplicates names ("building-f_1"): key by the original name
-        meshes[m.name.replace(/_\d+$/, "")] = m;
-        map ??= (m.material as THREE.MeshStandardMaterial).map;
-      });
-    }
-    return { buildings: meshes, cityMap: map };
-  }, [cityKit]);
-
-  const { shapes, carMap } = useMemo(() => {
-    const out: Record<string, VehicleShape> = {};
-    let map: THREE.Texture | null = null;
-    for (const sc of cars.scenes) {
-      const shape = vehicleShape(sc);
-      if (shape) out[sc.name] = shape;
-      sc.traverse((o) => {
-        const m = o as THREE.Mesh;
-        if (m.isMesh) map ??= (m.material as THREE.MeshStandardMaterial).map;
-      });
-    }
-    return { shapes: out, carMap: map };
-  }, [cars]);
-  useEffect(() => () => Object.values(shapes).forEach((s) => s.geometry.dispose()), [shapes]);
+  const shapes = useMemo(() => Object.fromEntries(VEHICLES.map((name, i) => [name, buildModel(vehicleFiles[i].scene, VEHICLE_FITS[name])])), [vehicleFiles]);
+  useEffect(() => () => disposeModels(shapes), [shapes]);
+  const buildings = useMemo(() => Object.fromEntries(KINDS.map((kind, i) => [kind, buildModel(buildingFiles[i].scene, BUILDING_FITS[kind])])) as Record<Kind, Model>, [buildingFiles]);
+  useEffect(() => () => disposeModels(buildings), [buildings]);
 
   // ── The name in 3D: one extruded, bevelled geometry per distinct letter ──
   const letterGeos = useMemo(() => {
@@ -450,8 +384,6 @@ export function RoadScene({ world, lite, colors }: RoadSceneProps) {
   // ── Materials (Lambert/basic only: a screen full of road stays cheap) ──
   const mats = useMemo(
     () => ({
-      city: new THREE.MeshLambertMaterial({ map: cityMap, emissiveMap: cityMap, emissive: new THREE.Color(0, 0, 0) }),
-      vehicle: new THREE.MeshLambertMaterial({ map: carMap, emissiveMap: carMap, emissive: new THREE.Color(0, 0, 0) }),
       ground: new THREE.MeshLambertMaterial({ color: "#11181b" }),
       road: new THREE.MeshLambertMaterial({ map: tex.roadNight }),
       cross: new THREE.MeshLambertMaterial({ color: "#151b1e" }),
@@ -469,7 +401,7 @@ export function RoadScene({ world, lite, colors }: RoadSceneProps) {
       glows: new THREE.PointsMaterial({ map: tex.glow, size: 1.6, sizeAttenuation: true, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
       sky: new THREE.MeshBasicMaterial({ map: skyNight, side: THREE.BackSide, transparent: true, opacity: 0, depthWrite: false, fog: false }),
     }),
-    [cityMap, carMap, tex, skyNight]
+    [tex, skyNight]
   );
   useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats]);
 
@@ -488,15 +420,27 @@ export function RoadScene({ world, lite, colors }: RoadSceneProps) {
   // The road turns at every section, so the city is laid out from the measured page (and again
   // if the sections move, which in practice settles long before the road comes into view)
   const [route, setRoute] = useState(() => getRoute(world.current));
-  const city = useMemo(() => cityLayout(route), [route]);
+  const city = useMemo(() => cityLayout(route, buildings), [route, buildings]);
   const roadGeo = useMemo(() => stripGeometry(city.strips), [city]);
   useEffect(() => () => roadGeo.dispose(), [roadGeo]);
-  const byKind = useMemo(() => {
-    const groups = new Map<Kind, Placement[]>();
-    groups.set("building-skyscraper-c", [{ kind: "building-skyscraper-c", x: TOWER.x, z: TOWER.z, rot: 0, scale: 1, stretch: [TOWER.w / 1.28, (-0.4 - STREET_Y) / KIT["building-skyscraper-c"][2], TOWER.d / 1.39] }]);
-    for (const p of city.buildings) groups.set(p.kind, [...(groups.get(p.kind) ?? []), p]);
+  // One group per building model and stretch of road, so what is out of view is not drawn
+  const blocks = useMemo(() => {
+    const groups = new Map<string, { kind: Kind; list: Placement[] }>();
+    const add = (p: Placement) => {
+      const key = `${p.kind}:${p.leg}`;
+      if (!groups.has(key)) groups.set(key, { kind: p.kind, list: [] });
+      groups.get(key)!.list.push(p);
+    };
+    // The tower: two blocks back to back per floor, so it is as deep as it is wide
+    const { width, length, height } = buildings.apartment;
+    const floors = 8;
+    const sy = (-0.4 - STREET_Y) / (floors * height);
+    for (let f = 0; f < floors; f++)
+      for (const side of [-1, 1])
+        add({ kind: "apartment", leg: -1, x: TOWER.x, y: f * height * sy, z: TOWER.z + (side * TOWER.d) / 4, rot: side < 0 ? Math.PI : 0, scale: 1, stretch: [TOWER.w / width, sy, TOWER.d / 2 / length] });
+    city.buildings.forEach(add);
     return [...groups.entries()];
-  }, [city]);
+  }, [city, buildings]);
   const { lamps } = city;
 
   // Seeded per visit: which cars, in which lanes, how fast
@@ -511,13 +455,12 @@ export function RoadScene({ world, lite, colors }: RoadSceneProps) {
     const perLane = lite ? 2 : 3;
     return lanes.flatMap(({ lane, dir }) =>
       Array.from({ length: perLane }, (_, i) => ({
-        model: CAR_MODELS[Math.floor(rand() * CAR_MODELS.length)],
+        model: TRAFFIC_MODELS[Math.floor(rand() * TRAFFIC_MODELS.length)],
         lateral: (lane - 2.5) * ROAD.lane + (rand() - 0.5) * 0.5,
         dir,
         base: ((i + rand() * 0.6) / perLane) * TRAFFIC_SPAN,
         // Same way as the convoy: slower, so it overtakes them; oncoming: racing past
         speed: dir > 0 ? 0.45 + rand() * 0.25 : 0.9 + rand() * 0.5,
-        tint: new THREE.Color().setHSL(rand(), 0.35, 0.82),
       }))
     );
   }, [lite]);
@@ -536,8 +479,9 @@ export function RoadScene({ world, lite, colors }: RoadSceneProps) {
   const sky = useRef<THREE.Mesh>(null);
   const sun = useRef<THREE.DirectionalLight>(null);
   const skyLight = useRef<THREE.HemisphereLight>(null);
-  const buildingRefs = useRef(new Map<Kind, THREE.InstancedMesh>());
+  const buildingRefs = useRef(new Map<string, THREE.InstancedMesh>());
   const vehicleRefs = useRef(new Map<string, THREE.InstancedMesh>());
+  // (keys are "model/part")
   const lampMesh = useRef<THREE.InstancedMesh>(null);
   const poolMesh = useRef<THREE.InstancedMesh>(null);
   const paveMesh = useRef<THREE.InstancedMesh>(null);
@@ -577,23 +521,21 @@ export function RoadScene({ world, lite, colors }: RoadSceneProps) {
   // Everything static is placed once; instance colours exist before the up-front shader compile
   useLayoutEffect(() => {
     const { dummy, place } = tmp;
-    for (const [kind, list] of byKind) {
-      const mesh = buildingRefs.current.get(kind);
-      const node = buildings[kind];
-      if (!mesh || !node) continue;
-      // Compressed (quantised) meshes carry a correcting transform on their node: keep it
-      node.updateMatrix();
-      list.forEach((p, i) => {
-        dummy.position.set(p.x, STREET_Y, p.z);
-        dummy.rotation.set(0, p.rot, 0);
-        if (p.stretch) dummy.scale.set(...p.stretch);
-        else dummy.scale.setScalar(p.scale);
-        dummy.updateMatrix();
-        place.multiplyMatrices(dummy.matrix, node.matrix);
-        mesh.setMatrixAt(i, place);
+    for (const [key, { kind, list }] of blocks) {
+      buildings[kind].parts.forEach((_, part) => {
+        const mesh = buildingRefs.current.get(`${key}/${part}`);
+        if (!mesh) return;
+        list.forEach((p, i) => {
+          dummy.position.set(p.x, STREET_Y + (p.y ?? 0), p.z);
+          dummy.rotation.set(0, p.rot, 0);
+          if (p.stretch) dummy.scale.set(...p.stretch);
+          else dummy.scale.setScalar(p.scale);
+          dummy.updateMatrix();
+          mesh.setMatrixAt(i, dummy.matrix);
+        });
+        mesh.instanceMatrix.needsUpdate = true;
+        mesh.computeBoundingSphere();
       });
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.computeBoundingSphere();
     }
 
     const setAll = (mesh: THREE.InstancedMesh | null, items: { x: number; y: number; z: number; rot?: number; sx: number; sy?: number; sz: number }[]) => {
@@ -627,7 +569,7 @@ export function RoadScene({ world, lite, colors }: RoadSceneProps) {
       col.setXYZ(i, 1.3, 1.05, 0.7);
     });
     pos.needsUpdate = col.needsUpdate = true;
-  }, [tmp, byKind, buildings, lamps, city, glowGeo]);
+  }, [tmp, blocks, buildings, lamps, city, glowGeo]);
 
   useEffect(() => {
     if (!debugPivots) return;
@@ -638,7 +580,7 @@ export function RoadScene({ world, lite, colors }: RoadSceneProps) {
         return { index: p.index, pageX: p.cx, pageTop: p.top - world.current.scroll, screenX: ((v.x + 1) / 2) * world.current.vw, screenY: ((1 - v.y) / 2) * world.current.vh };
       });
     // And the city as laid out along the route (legs, junctions, buildings), for a map of it
-    (window as unknown as { __cityDebug: () => unknown }).__cityDebug = () => ({ route, city, kit: KIT });
+    (window as unknown as { __cityDebug: () => unknown }).__cityDebug = () => ({ route, city });
   }, [camera, world, route, city]);
 
   useFrame(() => {
@@ -679,8 +621,8 @@ export function RoadScene({ world, lite, colors }: RoadSceneProps) {
       skyLight.current.groundColor.set(isDay ? "#7a8288" : "#0b0f14");
     }
     const night = isDay ? 0 : inFall;
-    mats.city.emissive.setRGB(0.2 * night, 0.17 * night, 0.13 * night);
-    mats.vehicle.emissive.setRGB(0.1 * night, 0.1 * night, 0.12 * night);
+    for (const kind of KINDS) for (const p of buildings[kind].parts) p.material.emissiveIntensity = 0.2 * night;
+    for (const name of VEHICLES) for (const p of shapes[name].parts) p.material.emissiveIntensity = 0.14 * night;
     for (const m of letterMats) m.emissiveIntensity = 0.28 * night;
     mats.pool.opacity = 0.32 * night;
     mats.glows.opacity = night;
@@ -706,17 +648,21 @@ export function RoadScene({ world, lite, colors }: RoadSceneProps) {
 
     /** One vehicle on the road, its forward direction `theta` around y (0 = +z) */
     const putVehicle = (model: string, x: number, z: number, theta: number, scale: number, tint: THREE.Color) => {
-      const mesh = vehicleRefs.current.get(model);
       const shape = shapes[model];
       const i = counts.get(model) ?? 0;
-      if (!mesh || !shape || i >= CAP) return;
+      if (!shape || i >= CAP) return;
       counts.set(model, i + 1);
       dummy.position.set(x, STREET_Y, z);
       dummy.rotation.set(0, theta, 0);
       dummy.scale.setScalar(scale);
       dummy.updateMatrix();
-      mesh.setMatrixAt(i, dummy.matrix);
-      mesh.setColorAt(i, tint);
+      shape.parts.forEach((part, p) => {
+        const mesh = vehicleRefs.current.get(`${model}/${p}`);
+        if (!mesh) return;
+        mesh.setMatrixAt(i, dummy.matrix);
+        // Only the paint takes the colour
+        mesh.setColorAt(i, part.material.name === VEHICLE_FITS[model].paint ? tint : tmp.white);
+      });
       const fx = Math.sin(theta);
       const fz = Math.cos(theta);
       const len = (shape.length * scale) / 2;
@@ -746,7 +692,7 @@ export function RoadScene({ world, lite, colors }: RoadSceneProps) {
       const rel = ((((d - camD + TRAFFIC_SPAN / 2) % TRAFFIC_SPAN) + TRAFFIC_SPAN) % TRAFFIC_SPAN) - TRAFFIC_SPAN / 2;
       // Along its lane, round the corners too
       const p = routeAt(next, Math.max(ROUTE_FROM, camD + rel), car.lateral, tmp.car);
-      putVehicle(car.model, p.x, p.z, (car.dir > 0 ? Math.PI / 2 : -Math.PI / 2) - p.heading, 1.25, car.tint);
+      putVehicle(car.model, p.x, p.z, (car.dir > 0 ? Math.PI / 2 : -Math.PI / 2) - p.heading, 1.25, tmp.white);
     }
 
     // The convoy: a truck under every card
@@ -919,8 +865,10 @@ export function RoadScene({ world, lite, colors }: RoadSceneProps) {
       for (let i = from; i < mesh.count; i++) mesh.setMatrixAt(i, dummy.matrix);
       mesh.instanceMatrix.needsUpdate = true;
     };
-    for (const [model, mesh] of vehicleRefs.current) {
-      park(mesh, counts.get(model) ?? 0);
+    // Vehicles draw only the instances in use: a detailed model parked out of sight still costs
+    for (const [key, mesh] of vehicleRefs.current) {
+      mesh.count = counts.get(key.split("/")[0]) ?? 0;
+      mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
     park(blob, blobs);
@@ -942,16 +890,18 @@ export function RoadScene({ world, lite, colors }: RoadSceneProps) {
       <directionalLight ref={sun} position={[-60, 140, -80]} intensity={0} />
       <hemisphereLight ref={skyLight} args={["#e6f2ff", "#7a8288", 0]} />
 
-      {byKind.map(([kind, list]) => (
-        <instancedMesh
-          key={kind}
-          ref={(m) => {
-            if (m) buildingRefs.current.set(kind, m);
-            else buildingRefs.current.delete(kind);
-          }}
-          args={[buildings[kind]?.geometry, mats.city, list.length]}
-        />
-      ))}
+      {blocks.flatMap(([key, { kind, list }]) =>
+        buildings[kind].parts.map((part, p) => (
+          <instancedMesh
+            key={`${key}/${p}/${list.length}`}
+            ref={(m) => {
+              if (m) buildingRefs.current.set(`${key}/${p}`, m);
+              else buildingRefs.current.delete(`${key}/${p}`);
+            }}
+            args={[part.geometry, part.material, list.length]}
+          />
+        ))
+      )}
 
       {/* Ground, the avenue and its junctions, crossings, pavements, lamps */}
       <mesh geometry={geo.flat} material={mats.ground} position={[city.ground.x, STREET_Y - 0.02, city.ground.z]} scale={[city.ground.sx, 1, city.ground.sz]} />
@@ -965,18 +915,18 @@ export function RoadScene({ world, lite, colors }: RoadSceneProps) {
       {/* Traffic and the convoy */}
       <instancedMesh ref={blobMesh} args={[geo.flat, mats.blob, traffic.length + 2 * SLOTS]} frustumCulled={false} />
       <instancedMesh ref={shadowMesh} args={[geo.flat, mats.cardShadow, SLOTS]} frustumCulled={false} />
-      {VEHICLES.map((model) =>
-        shapes[model] ? (
+      {VEHICLES.flatMap((model) =>
+        shapes[model].parts.map((part, p) => (
           <instancedMesh
-            key={model}
+            key={`${model}/${p}`}
             ref={(m) => {
-              if (m) vehicleRefs.current.set(model, m);
-              else vehicleRefs.current.delete(model);
+              if (m) vehicleRefs.current.set(`${model}/${p}`, m);
+              else vehicleRefs.current.delete(`${model}/${p}`);
             }}
-            args={[shapes[model].geometry, mats.vehicle, CAP]}
+            args={[part.geometry, part.material, CAP]}
             frustumCulled={false}
           />
-        ) : null
+        ))
       )}
       <instancedMesh ref={trailerMesh} args={[geo.box, mats.trailer, SLOTS + 6]} frustumCulled={false} />
       <instancedMesh ref={wheelMesh} args={[geo.box, mats.tyre, 12]} frustumCulled={false} />
@@ -1009,6 +959,6 @@ function bounce(t: number) {
   return n * (t -= 2.625 / d) * t + 0.984375;
 }
 
-useGLTF.preload(CITY_URL);
 useFont.preload(FONT_URL);
-useGLTF.preload(CARS_URL);
+useGLTF.preload(VEHICLES.map(url));
+useGLTF.preload(KINDS.map(url));

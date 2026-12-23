@@ -1,0 +1,21 @@
+Road models from sketchfab.com. Changes: textures resized, parts merged by material, rescaled.
+
+CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) - credit required:
+  cayenne.glb    "(Game Ready / PBR) Porsche Cayenne Turbo 2005" by CCamo
+                 https://sketchfab.com/3d-models/0c21727cc75e4ecbb39c4eb5c78991ad
+  mercedes.glb   "Mercedes-Benz 190 (W201) - Low Poly 3D Model" by Yuriy Melnikov
+                 https://sketchfab.com/3d-models/201d05b873da4c5d801670c1b5ddc7c7
+  golf.glb       "Volkswagen Golf Mk1 (1983) - Low Poly 3D Model" by Yuriy Melnikov
+                 https://sketchfab.com/3d-models/5ec88817d7a64f76b14e06e18a7c0923
+  bus.glb        "City bus" by MaG80
+                 https://sketchfab.com/3d-models/d1b260bf1af646d5a1f81921c7eae6f3
+  truck.glb      "MAN TGX 2010 V8 - High-Detail Semi-Truck" by DevPoly3D
+                 https://sketchfab.com/3d-models/34ce748d9a4b4de7b035cfe5cb97f5d1
+  brooklyn.glb   "Brooklyn Street Row Buildings Low Poly" by B0rn2D13
+                 https://sketchfab.com/3d-models/370ca970f4cd4c638f95fe17617d0bc1
+  apartment.glb  "Modern Apartment Complex, 505 West 19 Street" by 99.Miles
+                 https://sketchfab.com/3d-models/ec3905031a734cb88b4aa00f571c2deb
+
+CC0 (public domain):
+  renault.glb    "Renault 5 (1972) 1:24" by Nozich
+                 https://sketchfab.com/3d-models/04355f610a4f4d01a0c85773c6018ab4

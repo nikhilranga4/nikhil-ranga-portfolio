@@ -379,7 +379,12 @@ const Footer = () => {
           {/* The giant name rides on the last truck in the convoy, in 3D (see NameRide) */}
           <div className="flex flex-col items-center justify-between gap-2 border-t border-border/60 py-6 text-xs text-muted-foreground sm:flex-row">
             <p>© {new Date().getFullYear()} Nikhil Ranga. All rights reserved.</p>
-            <p className="font-mono">Built with React · Three.js · Framer Motion</p>
+            <p className="font-mono">
+              Built with React · Three.js · Framer Motion ·{" "}
+              <a href="/models/road/CREDITS.txt" target="_blank" rel="noopener noreferrer" className="underline hover:text-brand-1">
+                3D model credits
+              </a>
+            </p>
           </div>
         </div>
       </div>
