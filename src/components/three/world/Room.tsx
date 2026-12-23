@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { RBox as RoundedBox } from "./geometry";
 import * as THREE from "three";
+import { useThree } from "@react-three/fiber";
 import { DOOR } from "./Corridor";
-import { codeTexture, radialTexture } from "./textures";
+import { bake, reflections, type Box, type Emitter, type Surface } from "./bake";
+import { codeTexture, grainTexture, radialTexture, woodTexture } from "./textures";
 
 /** Interior bounds: the room runs from the back of the corridor wall to the window wall. */
 export const ROOM = { halfW: 3.4, back: -8, height: 3.2 };
@@ -119,6 +121,40 @@ function Shelves({ side, ledColor }: { side: 1 | -1; ledColor: THREE.Material })
   );
 }
 
+// ── Baked light ─────────────────────────────────────────────────────────────
+
+const H = ROOM.height;
+const W = ROOM.halfW;
+/** What casts shadows: desk top and legs, monitors, chair, shelves */
+const BLOCKERS: Box[] = [
+  [[-1.35, 0.73, -6.93], [1.35, 0.79, -6.07]],
+  [[-1.25, 0, -6.89], [-0.75, 0.73, -6.11]],
+  [[1.25, 0, -6.89], [1.31, 0.73, -6.11]],
+  [[-1.03, 0.93, -6.75], [-0.03, 1.55, -6.64]],
+  [[0.03, 0.93, -6.75], [1.03, 1.55, -6.64]],
+  [[0.47, 0.47, -5.72], [1.03, 0.57, -5.18]],
+  [[0.6, 0.6, -5.24], [1.14, 1.36, -5.1]],
+  [[-W, 0.88, -5.5], [-W + 0.36, 0.92, -1.6]],
+  [[W - 0.36, 0.88, -5.5], [W, 0.92, -1.6]],
+];
+
+const roomLights = (neonA: string, neonB: string): Emitter[] => [
+  // Window, the two screens, the lamp, the ceiling coves
+  { at: [0, 1.85, -7.9], u: [2.4, 0, 0], v: [0, 1.05, 0], color: "#6f93c9", power: 5 },
+  { at: [-0.53, 1.25, -6.62], u: [0.45, 0, 0], v: [0, 0.26, 0], color: "#8fe9df", power: 1.6 },
+  { at: [0.53, 1.25, -6.62], u: [0.45, 0, 0], v: [0, 0.26, 0], color: "#8fe9df", power: 1.6 },
+  { at: [0.92, 1.3, -6.6], color: neonB, power: 2.4 },
+  { at: [-W + 0.15, H - 0.12, -4], v: [0, 0, 3.5], color: neonA, power: 2.6 },
+  { at: [W - 0.15, H - 0.12, -4], v: [0, 0, 3.5], color: neonA, power: 2.6 },
+];
+
+const SURFACES: Record<"left" | "right" | "ceiling" | "floor", Surface> = {
+  left: { at: [-W, H / 2, MID_Z], u: [0, 0, -LENGTH / 2], v: [0, H / 2, 0], n: [1, 0, 0] },
+  right: { at: [W, H / 2, MID_Z], u: [0, 0, LENGTH / 2], v: [0, H / 2, 0], n: [-1, 0, 0] },
+  ceiling: { at: [0, H, MID_Z], u: [W, 0, 0], v: [0, 0, LENGTH / 2], n: [0, -1, 0] },
+  floor: { at: [0, 0, MID_Z], u: [W, 0, 0], v: [0, 0, -LENGTH / 2], n: [0, 1, 0] },
+};
+
 interface RoomProps {
   neonA: string;
   neonB: string;
@@ -126,7 +162,14 @@ interface RoomProps {
 
 export function Room({ neonA, neonB }: RoomProps) {
   const textures = useMemo(
-    () => ({ codeA: codeTexture(5), codeB: codeTexture(17), glow: radialTexture("rgba(255,255,255,0.9)", "rgba(255,255,255,0)") }),
+    () => ({
+      codeA: codeTexture(8),
+      codeB: codeTexture(17),
+      glow: radialTexture("rgba(255,255,255,0.9)", "rgba(255,255,255,0)"),
+      wood: woodTexture(),
+      plaster: grainTexture(10, 5),
+      weave: grainTexture(6, 8),
+    }),
     []
   );
   useEffect(() => () => Object.values(textures).forEach((t) => t.dispose()), [textures]);
@@ -140,15 +183,49 @@ export function Room({ neonA, neonB }: RoomProps) {
       // Soft additive halos stand in for bloom around the screens and the bulb
       screenGlow: new THREE.MeshBasicMaterial({ map: textures.glow, color: "#8fe9df", transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
       bulbGlow: new THREE.MeshBasicMaterial({ map: textures.glow, color: neonB, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
-      wall: new THREE.MeshLambertMaterial({ color: "#0f191a" }),
-      dark: new THREE.MeshStandardMaterial({ color: "#0a0d0e", roughness: 0.4, metalness: 0.5 }),
-      wood: new THREE.MeshLambertMaterial({ color: "#2b231e" }),
-      fabric: new THREE.MeshLambertMaterial({ color: "#1b1f21" }),
-      metal: new THREE.MeshStandardMaterial({ color: "#5b6466", roughness: 0.3, metalness: 1 }),
+      wall: new THREE.MeshStandardMaterial({ color: "#1c2a2c", roughness: 0.92, bumpMap: textures.plaster, bumpScale: 0.6 }),
+      dark: new THREE.MeshStandardMaterial({ color: "#15191b", roughness: 0.32, metalness: 0.6 }),
+      wood: new THREE.MeshStandardMaterial({ map: textures.wood, color: "#8d7a6c", roughness: 0.55, envMapIntensity: 0.6 }),
+      fabric: new THREE.MeshStandardMaterial({ color: "#262b2e", roughness: 0.95, bumpMap: textures.weave, bumpScale: 1.2 }),
+      metal: new THREE.MeshStandardMaterial({ color: "#8a9497", roughness: 0.22, metalness: 1 }),
     }),
     [textures, neonA, neonB]
   );
   useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats]);
+
+  // One wall material per surface, each carrying its own baked light
+  const lit = useMemo(() => {
+    const lights = roomLights(neonA, neonB);
+    const make = (surface: Surface) => {
+      const m = mats.wall.clone();
+      m.lightMap = bake(surface, lights, BLOCKERS, "#2b3d40");
+      m.lightMapIntensity = 2.6;
+      return m;
+    };
+    // The floor gets the same light as a see-through shadow layer over the glass
+    const floor = bake(SURFACES.floor, lights, BLOCKERS, "#10181a", 96);
+    return {
+      left: make(SURFACES.left),
+      right: make(SURFACES.right),
+      ceiling: make(SURFACES.ceiling),
+      floor: new THREE.MeshBasicMaterial({ map: floor, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }),
+    };
+  }, [mats, neonA, neonB]);
+  useEffect(
+    () => () =>
+      Object.values(lit).forEach((m) => {
+        (m instanceof THREE.MeshBasicMaterial ? m.map : m.lightMap)?.dispose();
+        m.dispose();
+      }),
+    [lit]
+  );
+
+  const gl = useThree((s) => s.gl);
+  const env = useMemo(() => reflections(gl, roomLights(neonA, neonB), [0, 1.3, -4]), [gl, neonA, neonB]);
+  useEffect(() => () => env.dispose(), [env]);
+  useMemo(() => {
+    for (const m of [mats.dark, mats.metal, mats.wood]) m.envMap = env.texture;
+  }, [mats, env]);
 
   const deskZ = -6.5;
 
@@ -156,11 +233,14 @@ export function Room({ neonA, neonB }: RoomProps) {
     <group>
       {/* Shell */}
       {[-1, 1].map((s) => (
-        <mesh key={s} material={mats.wall} position={[s * ROOM.halfW, ROOM.height / 2, MID_Z]} rotation={[0, -s * (Math.PI / 2), 0]}>
+        <mesh key={s} material={s < 0 ? lit.left : lit.right} position={[s * ROOM.halfW, ROOM.height / 2, MID_Z]} rotation={[0, -s * (Math.PI / 2), 0]}>
           <planeGeometry args={[LENGTH, ROOM.height]} />
         </mesh>
       ))}
-      <mesh material={mats.wall} position={[0, ROOM.height, MID_Z]} rotation={[Math.PI / 2, 0, 0]}>
+      <mesh material={lit.floor} position={[0, 0.004, MID_Z]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[ROOM.halfW * 2, LENGTH]} />
+      </mesh>
+      <mesh material={lit.ceiling} position={[0, ROOM.height, MID_Z]} rotation={[Math.PI / 2, 0, 0]}>
         <planeGeometry args={[ROOM.halfW * 2, LENGTH]} />
       </mesh>
       {/* Back wall around the window (an opening: the glass and the view are GlassWindow's) */}

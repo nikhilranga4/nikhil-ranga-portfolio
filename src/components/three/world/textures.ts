@@ -118,43 +118,121 @@ export function cityTexture() {
   });
 }
 
-const CODE_COLORS = ["#7cf5c8", "#19e3d4", "#ff7a5c", "#ffd6a5", "#c792ea", "#82aaff", "#e6eef0"];
 
 /** An editor full of syntax-highlighted code (emissive). */
+const CODE = [
+  "import { useQuery } from '@tanstack/react-query';",
+  "",
+  "export async function getOrders(userId: string) {",
+  "  const res = await api.get(`/users/${userId}/orders`);",
+  "  return res.data.filter((o) => o.status !== 'void');",
+  "}",
+  "",
+  "export default function Dashboard({ user }: Props) {",
+  "  const { data, isLoading } = useQuery({",
+  "    queryKey: ['orders', user.id],",
+  "    queryFn: () => getOrders(user.id),",
+  "  });",
+  "",
+  "  if (isLoading) return <Spinner />;",
+  "",
+  "  return (",
+  "    <Layout title='Orders'>",
+  "      {data.map((order) => (",
+  "        <OrderRow key={order.id} {...order} />",
+  "      ))}",
+  "    </Layout>",
+  "  );",
+  "}",
+];
+
+/** An editor full of real, readable code. */
 export function codeTexture(seed: number) {
-  const rand = rng(seed);
-  return canvasTexture(512, 300, (ctx) => {
-    ctx.fillStyle = "#0b1518";
-    ctx.fillRect(0, 0, 512, 300);
-    // Title bar and file tree
-    ctx.fillStyle = "#13242a";
-    ctx.fillRect(0, 0, 512, 16);
-    ctx.fillRect(0, 16, 90, 284);
+  const first = seed % 8;
+  return canvasTexture(1024, 600, (ctx) => {
+    ctx.fillStyle = "#0e1a1f";
+    ctx.fillRect(0, 0, 1024, 600);
+    ctx.fillStyle = "#15262d";
+    ctx.fillRect(0, 0, 1024, 34);
+    ctx.fillRect(0, 34, 170, 566);
+    ctx.fillStyle = "#0e1a1f";
+    ctx.fillRect(170, 6, 190, 28);
     for (const [i, c] of ["#ff5f57", "#febc2e", "#28c840"].entries()) {
       ctx.fillStyle = c;
       ctx.beginPath();
-      ctx.arc(10 + i * 12, 8, 3.5, 0, Math.PI * 2);
+      ctx.arc(20 + i * 22, 17, 6, 0, Math.PI * 2);
       ctx.fill();
     }
-    for (let y = 26; y < 290; y += 11) {
-      ctx.fillStyle = `rgba(200,230,230,${0.25 + rand() * 0.25})`;
-      ctx.fillRect(10 + (rand() > 0.6 ? 10 : 0), y, 30 + rand() * 40, 4);
-    }
-    // Code lines
-    for (let y = 26, indent = 0; y < 292; y += 10) {
-      indent = Math.max(0, Math.min(5, indent + (rand() > 0.7 ? 1 : rand() > 0.75 ? -1 : 0)));
-      ctx.fillStyle = "rgba(120,150,150,0.4)";
-      ctx.fillRect(98, y, 10, 4);
-      let x = 116 + indent * 14;
-      const tokens = 1 + Math.floor(rand() * 5);
-      for (let t = 0; t < tokens && x < 500; t++) {
-        const w = 10 + rand() * 50;
-        ctx.fillStyle = CODE_COLORS[Math.floor(rand() * CODE_COLORS.length)];
-        ctx.fillRect(x, y, w, 4);
-        x += w + 6;
+    ctx.font = "15px ui-monospace, Consolas, monospace";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#cfe3e3";
+    ctx.fillText(seed % 2 ? "Dashboard.tsx" : "orders.ts", 184, 21);
+    ["src", "  api", "    orders.ts", "  components", "    Layout.tsx", "    OrderRow.tsx", "  pages", "    Dashboard.tsx", "  lib", "package.json"].forEach((f, i) => {
+      ctx.fillStyle = "#8aa6a8";
+      ctx.fillText(f, 16, 64 + i * 26);
+    });
+    for (let i = 0; i < 22; i++) {
+      const y = 58 + i * 24;
+      const line = CODE[(first + i) % CODE.length];
+      ctx.fillStyle = "#4d6568";
+      ctx.fillText(String(first + i + 1).padStart(3), 184, y);
+      let x = 232;
+      for (const part of line.split(/('[^']*'|`[^`]*`|\b(?:import|from|export|default|async|await|function|const|return|if)\b|\b[A-Z][A-Za-z]+\b|\b\w+(?=\())/)) {
+        if (!part) continue;
+        ctx.fillStyle = /^['`]/.test(part)
+          ? "#a8e08f"
+          : /^(import|from|export|default|async|await|function|const|return|if)$/.test(part)
+            ? "#c99bf5"
+            : /^[A-Z]/.test(part)
+              ? "#f3c46b"
+              : /^\w+$/.test(part) && line.includes(part + "(")
+                ? "#6fc3ff"
+                : "#d3e4e6";
+        ctx.fillText(part, x, y);
+        x += ctx.measureText(part).width;
       }
     }
   });
+}
+
+/** Grain for the desk top. */
+export function woodTexture() {
+  const rand = rng(31);
+  return canvasTexture(1024, 256, (ctx) => {
+    ctx.fillStyle = "#8a6446";
+    ctx.fillRect(0, 0, 1024, 256);
+    for (let i = 0; i < 900; i++) {
+      const y = rand() * 256;
+      ctx.strokeStyle = rand() > 0.5 ? `rgba(40,22,10,${rand() * 0.35})` : `rgba(215,170,120,${rand() * 0.18})`;
+      ctx.lineWidth = 0.5 + rand() * 2;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.bezierCurveTo(340, y + rand() * 14 - 7, 680, y + rand() * 14 - 7, 1024, y + rand() * 8 - 4);
+      ctx.stroke();
+    }
+  });
+}
+
+/** Fine speckle: plaster on the walls, weave on the chair (used as a bump map). */
+export function grainTexture(repeatX: number, repeatY: number) {
+  const rand = rng(53);
+  const texture = canvasTexture(
+    128,
+    128,
+    (ctx) => {
+      for (let y = 0; y < 128; y += 2) {
+        for (let x = 0; x < 128; x += 2) {
+          const v = 90 + rand() * 120;
+          ctx.fillStyle = `rgb(${v},${v},${v})`;
+          ctx.fillRect(x, y, 2, 2);
+        }
+      }
+    },
+    false
+  );
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(repeatX, repeatY);
+  return texture;
 }
 
 /** Soft radial blob, used for glows and contact shadows. */
